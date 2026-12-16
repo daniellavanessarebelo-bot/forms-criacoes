@@ -168,6 +168,35 @@ table{font-size:12px}th,td{padding:11px 8px}
  #q_items>div .field:first-child{grid-column:1/-1}
  .forms-footer{gap:8px;flex-wrap:wrap}
 }
+/* Dízimos e ofertas — valores em reais calculados por pedido */
+@media(min-width:701px){
+ .sidebar{display:flex;flex-direction:column;overflow-y:auto}
+ .sidebar .brand,.sidebar .nav{flex-shrink:0}
+ .sidebar>div:last-child{position:static!important;margin-top:auto;padding-top:14px;flex-shrink:0}
+}
+#dizimos .contribution-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+#dizimos .contribution-filters .field{margin:0}
+#dizimos .contribution-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px}
+#dizimos .contribution-cards .card{min-width:0}
+#dizimos .contribution-cards .card .value{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#dizimos .contribution-cards .contribution-highlight{background:linear-gradient(135deg,#fff1f6,#fffaf4);border-color:#f8ccdc}
+#dizimos .contribution-cards .contribution-highlight .value{color:#ba265b}
+#dizimos .contribution-cards .contribution-total{background:linear-gradient(135deg,#eaf8f3,#f8fffd);border-color:#cbe8de}
+#dizimos .contribution-cards .contribution-total .value{color:#14604b}
+#dizimos .contribution-note{font-size:13px;line-height:1.5;color:#52627c;margin:0 0 14px}
+#dizimos .contribution-warnings{color:#895b16;background:#fff8e8;border:1px solid #f4dfb1;padding:11px 13px;border-radius:9px;font-size:12px;line-height:1.45;margin:0 0 12px}
+#dizimos .contribution-warnings:empty{display:none}
+#dizimos .contribution-table{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch}
+#dizimos .contribution-table table{min-width:1010px}
+#dizimos .contribution-table td.num,#dizimos .contribution-table th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+#dizimos .contribution-table td:first-child{min-width:155px;max-width:225px;overflow-wrap:anywhere}
+#dizimos .contribution-caption{display:block;font-size:11px;color:#65748a;margin-top:4px;line-height:1.4}
+#dizimos .contribution-zero{font-size:10px;color:#935c10;display:block;margin-top:4px}
+#dizimos .contribution-negative{color:#b82850}
+#dizimos .contribution-sum{font-weight:800;color:#14604b}
+#dizimos .contribution-table .btn{font-size:11px;padding:7px 9px;white-space:nowrap}
+@media(max-width:950px){#dizimos .contribution-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){#dizimos .contribution-filters{grid-template-columns:1fr;gap:8px}#dizimos .contribution-cards{gap:8px}#dizimos .contribution-cards .card .value{font-size:18px}#dizimos .contribution-cards .card .label{font-size:11px}}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -205,6 +234,7 @@ table{font-size:12px}th,td{padding:11px 8px}
     <button data-page="produtos">◇ &nbsp; Produtos</button>
     <button data-page="custos">▦ &nbsp; Custos</button>
     <button data-page="financeiro">R$ &nbsp; Financeiro</button>
+    <button data-page="dizimos">♡ &nbsp; Dízimos e ofertas</button>
     <button data-page="relatorios">▥ &nbsp; Relatórios</button>
   </nav>
   <div style="position:absolute;bottom:18px;left:16px;right:16px">
@@ -308,12 +338,27 @@ table{font-size:12px}th,td{padding:11px 8px}
   <div class="panel" style="margin-top:14px"><div class="panel-head"><h2>Lançamentos gerais</h2></div><div id="financeTable"></div></div>
 </section>
 
+<section id="dizimos" class="page" style="display:none">
+  <div class="top"><div><h1>Dízimos e ofertas</h1><div class="subtitle">Acompanhe os valores a separar de cada encomenda.</div></div></div>
+  <div class="panel">
+   <div class="contribution-filters">
+    <div class="field"><label for="contributionMonth">Mês do pedido</label><select id="contributionMonth" onchange="renderContributions()"><option value="">Todos os meses</option></select></div>
+    <div class="field"><label for="contributionPayment">Recebimento</label><select id="contributionPayment" onchange="renderContributions()"><option value="">Todos os pedidos</option><option value="paid">Quitados</option><option value="pending">Ainda a receber</option></select></div>
+    <div class="field"><label for="contributionSearch">Buscar encomenda</label><input id="contributionSearch" type="search" placeholder="Pedido, cliente ou produto" oninput="renderContributions()"></div>
+   </div>
+   <p class="contribution-note">Valor total do pedido − custo registrado = lucro. Dízimo e oferta: 10% cada sobre o mesmo lucro positivo. O cálculo usa o valor total da encomenda, não o valor já recebido.</p>
+   <div id="contributionWarnings" class="contribution-warnings" role="status" aria-live="polite"></div>
+   <div id="contributionCards" class="contribution-cards"></div>
+   <div id="contributionCount" class="contribution-note"></div>
+   <div id="contributionTable" class="contribution-table"></div>
+  </div>
+</section>
 <section id="relatorios" class="page" style="display:none">
   <div class="top"><div><h1>Relatórios</h1><div class="subtitle">Resumo mensal da operação.</div></div><input id="reportMonth" type="month" style="width:180px" onchange="renderReports()"></div>
   <div class="grid3" id="reportCards"></div>
   <div class="panel"><div class="panel-head"><h2>Pedidos do período</h2></div><div id="reportOrders"></div></div>
 </section>
-<div class="forms-footer"><span><b>Forms Criações Personalizadas</b></span><span>v1.5 ♥</span></div>
+<div class="forms-footer"><span><b>Forms Criações Personalizadas</b></span><span>v1.6 ♥</span></div>
 </main>
 </div>
 
@@ -843,6 +888,87 @@ function deleteFinance(i){
  db.finance=db.finance.filter(x=>x.id!==i);save();renderAll();toast(x.orderId?'Pagamento excluído e pedido atualizado!':'Lançamento excluído!')
 }
 
+// Calcula em centavos para não acumular erros de arredondamento de ponto flutuante.
+function contributionCents(value){
+ if((typeof value!=='number'&&typeof value!=='string')||(typeof value==='string'&&!value.trim()))return null;
+ const n=Number(value);
+ const c=Math.round((n+Number.EPSILON)*100);
+ return Number.isFinite(n)&&n>=0&&Number.isSafeInteger(c)?c:null;
+}
+function contributionForOrder(order){
+ const gross=contributionCents(order.total),cost=contributionCents(order.cost);
+ const received=contributionCents(order.received??0);
+ const valid=gross!==null&&cost!==null;
+ const payment=gross===null||received===null?'unknown':received>=gross?'paid':received>0?'partial':'pending';
+ if(!valid)return {valid:false,gross,cost,received,payment,profit:null,tithe:null,offering:null,contributions:null,remaining:null};
+ const profit=gross-cost;
+ // O mesmo lucro positivo serve de base para os dois percentuais. Prejuízos não geram contribuição.
+ const tithe=Math.floor(Math.max(0,profit)/10+0.5),offering=tithe;
+ return {valid:true,gross,cost,received,payment,profit,tithe,offering,contributions:tithe+offering,remaining:profit-tithe-offering};
+}
+function contributionTotals(rows){
+ const sum={gross:0,cost:0,profit:0,tithe:0,offering:0,contributions:0,remaining:0,valid:0,invalid:0,zeroCost:0};
+ for(const row of rows){
+  if(!row.valid){sum.invalid++;continue}
+  sum.valid++;
+  if(row.cost===0)sum.zeroCost++;
+  for(const key of ['gross','cost','profit','tithe','offering','contributions','remaining'])sum[key]+=row[key];
+ }
+ return sum;
+}
+function contributionMoney(value){return value===null?'—':money(value/100)}
+function contributionMonthOptions(orders,selected){
+ const months=[...new Set(orders.map(o=>String(o.date||'').slice(0,7)).filter(m=>/^\d{4}-(0[1-9]|1[0-2])$/.test(m)))].sort().reverse();
+ return [{value:'',label:'Todos os meses'},...months.map(m=>({value:m,label:new Date(m+'-01T12:00:00').toLocaleDateString('pt-BR',{month:'long',year:'numeric'})}))];
+}
+function contributionRows(orders,{month='',payment='',search=''}={}){
+ const q=String(search).trim().toLocaleLowerCase('pt-BR');
+ return orders.map(order=>({order,...contributionForOrder(order)})).filter(row=>{
+  const o=row.order;
+  return (!month||String(o.date||'').slice(0,7)===month)
+   &&(!payment||payment==='paid'&&row.payment==='paid'||payment==='pending'&&['partial','pending'].includes(row.payment))
+   &&(!q||[o.number,o.customer,o.product].map(v=>String(v??'')).join(' ').toLocaleLowerCase('pt-BR').includes(q));
+ }).sort((a,b)=>String(b.order.date||'').localeCompare(String(a.order.date||'')));
+}
+function renderContributions(){
+ const monthEl=document.getElementById('contributionMonth');
+ if(!monthEl)return;
+ const month=monthEl.value;
+ const options=contributionMonthOptions(db.orders,month);
+ monthEl.innerHTML=options.map(opt=>'<option value="'+htmlSafe(opt.value)+'">'+htmlSafe(opt.label)+'</option>').join('');
+ monthEl.value=options.some(opt=>opt.value===month)?month:'';
+ const rows=contributionRows(db.orders,{month:monthEl.value,payment:document.getElementById('contributionPayment').value,search:document.getElementById('contributionSearch').value});
+ const totals=contributionTotals(rows);
+ const cards=[
+  ['Total dos pedidos',totals.gross,''],
+  ['Custos registrados',totals.cost,''],
+  ['Lucro antes de separar',totals.profit,''],
+  ['Dízimos (10%)',totals.tithe,'contribution-highlight'],
+  ['Ofertas (10%)',totals.offering,'contribution-highlight'],
+  ['Total a separar',totals.contributions,'contribution-total']
+ ];
+ document.getElementById('contributionCards').innerHTML=cards.map(([label,value,cls])=>'<div class="card '+cls+'"><div class="label">'+label+'</div><div class="value">'+contributionMoney(value)+'</div></div>').join('');
+ const warnings=[];
+ if(totals.zeroCost)warnings.push(totals.zeroCost+' pedido(s) com custo R$ 0,00. Confira os custos antes de separar os valores.');
+ if(totals.invalid)warnings.push(totals.invalid+' pedido(s) com valor ou custo ausente/inválido não foram incluídos nos totais.');
+ document.getElementById('contributionWarnings').textContent=warnings.join(' ');
+ document.getElementById('contributionCount').textContent=totals.valid+' de '+rows.length+' pedido(s) calculados · Restam '+contributionMoney(totals.remaining)+' após as contribuições.';
+ const table=document.getElementById('contributionTable');
+ const payments={paid:'Quitado',partial:'Parcialmente recebido',pending:'A receber',unknown:'Recebimento não informado'};
+ table.innerHTML=rows.length?'<table><thead><tr><th>Encomenda</th><th>Data / recebimento</th><th class="num">Total</th><th class="num">Custo</th><th class="num">Lucro</th><th class="num">Dízimo (10%)</th><th class="num">Oferta (10%)</th><th class="num">A separar</th><th class="num">Lucro restante</th><th>Ação</th></tr></thead><tbody>'+rows.map(r=>{
+  const o=r.order;
+  return '<tr><td><b>'+htmlSafe(o.number||'Pedido')+'</b><span class="contribution-caption">'+htmlSafe(o.customer||'')+(o.product?' · '+htmlSafe(o.product):'')+'</span></td>'
+   +'<td>'+htmlSafe(dateBR(o.date))+'<span class="contribution-caption">'+payments[r.payment]+'</span></td>'
+   +'<td class="num">'+contributionMoney(r.gross)+'</td><td class="num">'+contributionMoney(r.cost)+(r.cost===0?'<span class="contribution-zero">Confira o custo</span>':'')+'</td>'
+   +'<td class="num '+(r.profit!==null&&r.profit<0?'contribution-negative':'')+'">'+contributionMoney(r.profit)+'</td>'
+   +'<td class="num">'+contributionMoney(r.tithe)+'</td><td class="num">'+contributionMoney(r.offering)+'</td><td class="num contribution-sum">'+contributionMoney(r.contributions)+'</td>'
+   +'<td class="num">'+contributionMoney(r.remaining)+'</td><td><button type="button" class="btn btn-light" data-contribution-order="'+htmlSafe(o.id??'')+'">Ver pedido</button></td></tr>';
+ }).join('')+'</tbody></table>':'<div class="empty">Nenhum pedido encontrado para estes filtros.</div>';
+ table.querySelectorAll('[data-contribution-order]').forEach(button=>button.addEventListener('click',()=>{
+  const order=db.orders.find(o=>String(o.id)===button.dataset.contributionOrder);
+  if(order)openOrder(order);
+ }));
+}
 function renderReports(){
  let m=document.getElementById('reportMonth').value||currentMonth(),os=monthOrders(m);
  let rev=os.reduce((a,o)=>a+Number(o.total||0),0),rec=os.reduce((a,o)=>a+Number(o.received||0),0),cost=os.reduce((a,o)=>a+Number(o.cost||0),0);
@@ -938,7 +1064,7 @@ function importData(e){
  r.onerror=()=>alert('Não foi possível ler o arquivo de backup.');
  r.readAsText(file);
 }
-function renderAll(){renderDashboard();renderOrders();renderQuotes();renderCustomers();renderProducts();renderFinance();renderReports();initCosts()}
+function renderAll(){renderDashboard();renderOrders();renderQuotes();renderCustomers();renderProducts();renderFinance();renderReports();renderContributions();initCosts()}
 document.getElementById('reportMonth').value=currentMonth();document.getElementById('financeMonth').value=currentMonth();
 window.addEventListener('online',()=>{if(currentUser&&cloudReady&&syncDirty&&!conflict)syncCloud();else if(currentUser&&!cloudReady&&!recoveryMode)retryAccess()});
 initAuth();
