@@ -172,18 +172,29 @@ table{font-size:12px}th,td{padding:11px 8px}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
-<div id="loginGate" style="display:none;position:fixed;inset:0;z-index:9999;background:linear-gradient(135deg,#fff,#fff7f9 60%,#f3fffc);align-items:center;justify-content:center;padding:24px">
- <div style="width:min(430px,100%);background:#fff;border:1px solid #edf0f4;border-radius:20px;padding:30px;box-shadow:0 20px 60px rgba(16,38,75,.12);text-align:center">
+<div id="loginGate" style="display:flex;position:fixed;inset:0;z-index:9999;background:linear-gradient(135deg,#fff,#fff7f9 60%,#f3fffc);align-items:center;justify-content:center;padding:24px;overflow-y:auto">
+ <div style="width:min(430px,100%);max-height:100%;overflow-y:auto;background:#fff;border:1px solid #edf0f4;border-radius:20px;padding:30px;box-shadow:0 20px 60px rgba(16,38,75,.12);text-align:center">
   <img src="logo.png" alt="Forms Criações Personalizadas" style="width:180px;height:150px;object-fit:contain">
   <h2 style="margin:0 0 6px;color:#10264b">Acesso ao Sistema</h2>
-  <p style="margin:0 0 22px;color:#68758b;font-size:14px">Entre com seu e-mail e senha.</p>
-  <div class="field" style="text-align:left"><label>E-mail</label><input id="loginEmail" type="email" autocomplete="username"></div>
-  <div class="field" style="text-align:left"><label>Senha</label><input id="loginPassword" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')loginForms()"></div>
-  <div id="loginError" style="min-height:20px;color:#c92355;font-size:12px;margin-bottom:8px"></div>
-  <button id="loginBtn" class="btn btn-primary" style="width:100%;padding:12px" onclick="loginForms()">Entrar</button>
+  <p id="loginHint" style="margin:0 0 22px;color:#68758b;font-size:14px">Verificando sua sessão…</p>
+  <form id="loginForm" onsubmit="event.preventDefault();loginForms()" style="display:none">
+   <div class="field" style="text-align:left"><label for="loginEmail">E-mail</label><input id="loginEmail" type="email" autocomplete="username" required></div>
+   <div class="field" style="text-align:left"><label for="loginPassword">Senha</label><input id="loginPassword" type="password" autocomplete="current-password" required></div>
+   <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin:0 0 12px;text-align:left"><input id="showPassword" type="checkbox" onchange="toggleLoginPassword()"> Mostrar senha</label>
+   <button id="loginBtn" type="submit" class="btn btn-primary" style="width:100%;padding:12px">Entrar</button>
+   <button id="forgotBtn" type="button" class="btn btn-light" style="width:100%;margin-top:8px" onclick="sendRecovery()">Esqueci minha senha</button>
+  </form>
+  <form id="recoveryForm" onsubmit="event.preventDefault();finishRecovery()" style="display:none">
+   <div class="field" style="text-align:left"><label for="newPassword">Nova senha (mínimo de 8 caracteres)</label><input id="newPassword" type="password" autocomplete="new-password" minlength="8" required></div>
+   <div class="field" style="text-align:left"><label for="confirmPassword">Confirme a nova senha</label><input id="confirmPassword" type="password" autocomplete="new-password" minlength="8" required></div>
+   <button id="resetBtn" type="submit" class="btn btn-primary" style="width:100%;padding:12px">Salvar nova senha</button>
+  </form>
+  <div id="loginError" role="status" aria-live="polite" style="min-height:20px;color:#a62c50;font-size:13px;margin-top:12px;line-height:1.5"></div>
+  <button id="retryAccessBtn" type="button" class="btn btn-primary" style="display:none;width:100%;margin-top:8px" onclick="retryAccess()">Tentar novamente</button>
+  <button id="switchAccountBtn" type="button" class="btn btn-light" style="display:none;width:100%;margin-top:8px" onclick="returnToLogin()">Voltar ao login</button>
  </div>
 </div>
-<div class="app">
+<div class="app" id="formsApp" style="display:none" inert>
 <aside class="sidebar">
   <div class="brand brand-full"><img class="brand-logo" src="logo.png" alt="Forms Criações Personalizadas"></div>
   <nav class="nav" id="nav">
@@ -198,12 +209,15 @@ table{font-size:12px}th,td{padding:11px 8px}
   </nav>
   <div style="position:absolute;bottom:18px;left:16px;right:16px">
     <button class="btn btn-light" style="width:100%" onclick="exportData()">Backup dos dados</button>
+    <button id="priorBackupBtn" class="btn btn-light" style="width:100%;display:none;margin-top:7px" onclick="exportPreviousBackup()">Cópia local anterior</button>
     <label class="btn btn-light" style="width:100%;display:block;text-align:center;margin-top:7px">Restaurar backup<input type="file" accept=".json" onchange="importData(event)" style="display:none"></label>
     <button class="btn btn-light" style="width:100%;margin-top:7px" onclick="logoutForms()">Sair</button>
   </div>
 </aside>
 
 <main class="content">
+<div id="cloudStatus" role="status" aria-live="polite" style="font-size:13px;color:#52627c;padding:0 0 12px">Conectando à nuvem…</div>
+<button id="retrySyncBtn" class="btn btn-light" onclick="syncCloud()" style="display:none;margin-bottom:12px">Tentar sincronizar</button>
 <section id="dashboard" class="page">
   <div class="top"><div><h1>Aqui suas ideias ganham forma!</h1><div class="subtitle">Organize, acompanhe e faça sua gráfica crescer.</div></div><button class="btn btn-primary" onclick="openOrder()">+ Novo pedido</button></div>
   <div class="dashboard-status" id="dashboardStatus"></div>
@@ -299,7 +313,7 @@ table{font-size:12px}th,td{padding:11px 8px}
   <div class="grid3" id="reportCards"></div>
   <div class="panel"><div class="panel-head"><h2>Pedidos do período</h2></div><div id="reportOrders"></div></div>
 </section>
-<div class="forms-footer"><span><b>Forms Criações Personalizadas</b></span><span>v1.4 ♥</span></div>
+<div class="forms-footer"><span><b>Forms Criações Personalizadas</b></span><span>v1.5 ♥</span></div>
 </main>
 </div>
 
@@ -310,52 +324,240 @@ table{font-size:12px}th,td{padding:11px 8px}
 <script>
 const SUPABASE_URL='https://ylizcojnkdridnlbbagw.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY='sb_publishable_u4-d9gYhMgX5HOpkzuZsPA_xqOYgO4S';
-const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
-let currentUser=null;
+const RECOVERY_URL='https://daniellavanessarebelo-bot.github.io/forms-criacoes/';
+const recoveryHash=new URLSearchParams(location.hash.replace(/^#/, ''));
+let recoveryRequested=recoveryHash.get('type')==='recovery';
+let recoveryLinkError=recoveryHash.has('error')||new URLSearchParams(location.search).has('error');
+let sb=null;
+try{if(window.supabase)sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}})}catch(e){console.error('Falha ao iniciar cliente de autenticação.')}
+let currentUser=null,cloudReady=false,authBusy=false,authSubscribed=false,recoveryMode=false,recoveryUpdated=false;
+let cloudRevision=null,cloudExists=false,syncInFlight=false,syncDirty=false,conflict=false;
 const KEY='forms_criacoes_gestao_v1';
-let db=JSON.parse(localStorage.getItem(KEY)||'null')||{};
-function normalizeDb(x){x=x&&typeof x==='object'?x:{};['orders','quotes','customers','products','finance','costs','supplies'].forEach(k=>{if(!Array.isArray(x[k]))x[k]=[]});return x}
-db=normalizeDb(db);
+const COLLECTIONS=['orders','quotes','customers','products','finance','costs','supplies'];
+function normalizeDb(x){x=x&&typeof x==='object'&&!Array.isArray(x)?x:{};COLLECTIONS.forEach(k=>{if(!Array.isArray(x[k]))x[k]=[]});return x}
+function canonical(x){if(Array.isArray(x))return x.map(canonical);if(x&&typeof x==='object')return Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])]));return x}
+function sameData(a,b){return JSON.stringify(canonical(a))===JSON.stringify(canonical(b))}
+function readLocal(){try{return normalizeDb(JSON.parse(localStorage.getItem(KEY)||'null'))}catch{return normalizeDb({})}}
+let db=readLocal();
+function previousBackupKey(uid){return KEY+'_copia_anterior_'+uid+'_'}
+function previousBackups(uid){const prefix=previousBackupKey(uid);return Array.from({length:localStorage.length},(_,i)=>localStorage.key(i)).filter(k=>k&&k.startsWith(prefix)).sort().reverse()}
+function reflectBackup(uid){document.getElementById('priorBackupBtn').style.display=previousBackups(uid).length?'block':'none'}
 let syncTimer=null;
+function setCloudStatus(message,retry=false){
+ document.getElementById('cloudStatus').textContent=message;
+ document.getElementById('retrySyncBtn').style.display=retry?'inline-block':'none';
+}
+function persistLocal(){
+ try{localStorage.setItem(KEY,JSON.stringify(db));localStorage.setItem(KEY+'_owner',currentUser.id);return true}
+ catch(e){alert('Não foi possível gravar a cópia neste navegador. Faça um backup antes de sair.');return false}
+}
 function save(){
- localStorage.setItem(KEY,JSON.stringify(db));
- if(currentUser){clearTimeout(syncTimer);syncTimer=setTimeout(syncCloud,600)}
+ if(!currentUser||!cloudReady)return;
+ persistLocal();
+ syncDirty=true;
+ setCloudStatus('Alterações locais pendentes de sincronização.');
+ clearTimeout(syncTimer);syncTimer=setTimeout(syncCloud,600);
 }
-function hasLocalData(){return ['orders','quotes','customers','products','finance'].some(k=>Array.isArray(db[k])&&db[k].length)}
+function hasLocalData(){return COLLECTIONS.some(k=>Array.isArray(db[k])&&db[k].length)}
+function temporaryError(error){
+ const status=Number(error?.status);
+ return navigator.onLine===false||error instanceof TypeError||error?.name==='AuthRetryableFetchError'||status>=500||status===0||/failed to fetch|networkerror|network request failed/i.test(error?.message||'');
+}
+function expiredSession(error){
+ return ['session_not_found','session_expired','refresh_token_not_found','refresh_token_already_used'].includes(error?.code)||error?.name==='AuthSessionMissingError';
+}
+function authMessage(error){
+ const code=error?.code||'';
+ if(navigator.onLine===false)return 'Você está sem internet. Verifique sua conexão e tente novamente.';
+ if(code==='invalid_credentials')return 'E-mail ou senha inválidos. Confira os dados ou use a recuperação de senha.';
+ if(expiredSession(error))return 'Sua sessão expirou. Volte ao login e entre novamente.';
+ if(code==='email_not_confirmed')return 'Confirme seu e-mail antes de entrar.';
+ if(code==='over_email_send_rate_limit'||code==='over_request_rate_limit'||Number(error?.status)===429)return 'Muitas tentativas. Aguarde alguns minutos antes de tentar novamente.';
+ if(code==='otp_expired'||code==='flow_state_expired')return 'O link expirou. Solicite uma nova recuperação de senha.';
+ if(code==='weak_password')return 'Escolha uma senha mais forte, de acordo com as regras do sistema.';
+ if(temporaryError(error))return 'Não foi possível conectar ao servidor. O Supabase pode estar temporariamente indisponível ou pausado. Tente novamente sem alterar sua senha.';
+ return 'Não foi possível concluir a autenticação. Tente novamente; se persistir, verifique o painel do Supabase.';
+}
+function gate(mode,message=''){
+ const gateEl=document.getElementById('loginGate'),app=document.getElementById('formsApp');
+ gateEl.style.display=mode==='app'?'none':'flex';
+ app.style.display=mode==='app'?'':'none';app.inert=mode!=='app';
+ document.getElementById('loginForm').style.display=mode==='login'?'':'none';
+ document.getElementById('recoveryForm').style.display=mode==='recovery'?'':'none';
+ document.getElementById('retryAccessBtn').style.display=mode==='retry'?'':'none';
+ document.getElementById('switchAccountBtn').style.display=(mode==='retry'&&sb)||mode==='recovery'?'':'none';
+ document.getElementById('loginHint').textContent=({login:'Entre com seu e-mail e senha.',loading:'Verificando a conexão com a nuvem…',retry:'Acesso temporariamente indisponível',recovery:'Defina uma nova senha.'})[mode]||'';
+ document.getElementById('loginError').textContent=message;
+}
+function toggleLoginPassword(){document.getElementById('loginPassword').type=document.getElementById('showPassword').checked?'text':'password'}
+function setAuthBusy(busy){
+ authBusy=busy;
+ ['loginBtn','forgotBtn','retryAccessBtn','switchAccountBtn','resetBtn'].forEach(id=>document.getElementById(id).disabled=busy);
+ document.getElementById('loginBtn').textContent=busy?'Aguarde…':'Entrar';
+}
 async function syncCloud(){
- if(!currentUser)return;
- const {error}=await sb.from('forms_dados').upsert({user_id:currentUser.id,dados:db,atualizado_em:new Date().toISOString()},{onConflict:'user_id'});
- if(error){console.error('Falha ao sincronizar:',error);toast('Dados salvos neste dispositivo; sincronização pendente.')}
-}
-async function loadCloud(){
- const {data,error}=await sb.from('forms_dados').select('dados,atualizado_em').eq('user_id',currentUser.id).maybeSingle();
- if(error){console.error(error);toast('Não foi possível acessar a nuvem. Seus dados locais foram preservados.');return}
- if(data&&data.dados){
-  db=normalizeDb(data.dados);localStorage.setItem(KEY,JSON.stringify(db));renderAll();toast('Dados sincronizados!');
- }else if(hasLocalData()){
-  const ok=confirm('Encontramos dados salvos neste dispositivo e ainda não há dados na nuvem. Deseja enviar estes dados para a nuvem agora?');
-  if(ok){await syncCloud();toast('Dados enviados para a nuvem!')}
- }else{
-  await syncCloud();
+ if(!currentUser||!cloudReady||syncInFlight||!syncDirty||conflict)return;
+ const uid=currentUser.id,snapshot=JSON.stringify(db);
+ syncInFlight=true;
+ setCloudStatus('Sincronizando alterações…');
+ try{
+  const revision=new Date().toISOString();
+  const row={user_id:uid,dados:JSON.parse(snapshot),atualizado_em:revision};
+  // Use a version check instead of silently replacing data changed by another device.
+  const query=cloudExists?sb.from('forms_dados').update(row).eq('user_id',uid).eq('atualizado_em',cloudRevision):sb.from('forms_dados').insert(row);
+  const {data,error}=await query.select('atualizado_em').maybeSingle();
+  if(currentUser?.id!==uid)return;
+  if(error){
+   if(error.code==='23505')conflict=true;
+   throw error;
+  }
+  if(!data){conflict=true;throw new Error('Conflito de versão')}
+  cloudExists=true;cloudRevision=data.atualizado_em;
+  syncDirty=JSON.stringify(db)!==snapshot;
+  setCloudStatus(syncDirty?'Alterações locais pendentes de sincronização.':'Dados sincronizados com a nuvem.');
+ }catch(e){
+  if(currentUser?.id===uid)setCloudStatus(conflict?'Os dados da nuvem mudaram em outro dispositivo. Faça um backup local e não sobrescreva os dados da nuvem.':'Sincronização não confirmada. Preserve seus dados: faça um backup antes de sair.',!conflict);
+ }finally{
+  syncInFlight=false;
+  if(currentUser?.id===uid&&syncDirty&&!conflict&&JSON.stringify(db)!==snapshot){clearTimeout(syncTimer);syncTimer=setTimeout(syncCloud,600)}
  }
 }
-function showLogin(show=true){document.getElementById('loginGate').style.display=show?'flex':'none'}
-async function loginForms(){
- const email=document.getElementById('loginEmail').value.trim(),password=document.getElementById('loginPassword').value;
- const btn=document.getElementById('loginBtn'),err=document.getElementById('loginError');err.textContent='';
- if(!email||!password){err.textContent='Informe seu e-mail e sua senha.';return}
- btn.disabled=true;btn.textContent='Entrando...';
- const {data,error}=await sb.auth.signInWithPassword({email,password});
- btn.disabled=false;btn.textContent='Entrar';
- if(error){err.textContent='E-mail ou senha inválidos.';return}
- currentUser=data.user;showLogin(false);await loadCloud();
+async function loadCloud(){
+ const uid=currentUser?.id;
+ if(!uid)return false;
+ cloudReady=false;
+ let result;
+ // Only read requests are retried automatically; writes are never retried blindly.
+ for(let attempt=0;attempt<2;attempt++){
+  try{result=await sb.from('forms_dados').select('dados,atualizado_em').eq('user_id',uid).maybeSingle()}
+  catch(error){result={error}}
+  if(result.error&&typeof result.status==='number'&&result.error.status==null)result.error.status=result.status;
+  if(!result.error||!temporaryError(result.error))break;
+ }
+ if(currentUser?.id!==uid||recoveryMode)return false;
+ if(result.error){gate('retry',temporaryError(result.error)?authMessage(result.error):'Não foi possível ler os dados da nuvem. Nenhum registro foi alterado. Verifique o estado do projeto ou volte ao login.');return false}
+ const data=result.data;
+ const knownOwner=localStorage.getItem(KEY+'_owner');
+ if(knownOwner&&knownOwner!==uid&&COLLECTIONS.some(k=>readLocal()[k].length)){gate('retry','Há uma cópia local vinculada a outro usuário. Entre com o usuário original para proteger os registros antes de trocar de conta.');return false}
+ const local=readLocal();
+ if(data&&(!data.dados||typeof data.dados!=='object'||Array.isArray(data.dados)||!data.atualizado_em||COLLECTIONS.some(k=>data.dados[k]!=null&&!Array.isArray(data.dados[k])))){
+  gate('retry','A nuvem retornou dados inesperados. Nenhum dado foi gravado. Verifique o projeto no Supabase.');return false;
+ }
+ if(data&&!sameData(local,normalizeDb(structuredClone(data.dados)))&&COLLECTIONS.some(k=>local[k].length)){
+  // Keep a separate copy if old local data differs, before accepting remote data.
+  try{
+   const copies=previousBackups(uid);
+   if(!copies.some(key=>sameData(JSON.parse(localStorage.getItem(key)),local)))localStorage.setItem(previousBackupKey(uid)+Date.now(),JSON.stringify(local));
+  }
+  catch{gate('retry','Não foi possível preservar a cópia local. Não apague os dados deste site. Guarde o backup original antes de tentar novamente.');return false}
+ }
+ if(data){db=normalizeDb(data.dados)}
+ else{
+  db=local;
+  if(hasLocalData()&&!confirm('Não há registros na nuvem para este usuário. Deseja usar os dados que estavam salvos neste navegador? Se não reconhecer esses dados, cancele.')){
+   gate('retry','Os dados locais foram preservados. Nenhum dado foi gravado na nuvem.');return false;
+  }
+ }
+ cloudExists=Boolean(data);cloudRevision=data?.atualizado_em||null;
+ syncDirty=!data&&hasLocalData();conflict=false;cloudReady=true;
+ persistLocal();renderAll();reflectBackup(uid);
+ setCloudStatus(syncDirty?'Cópia local disponível; ainda não gravada na nuvem.':data?'Dados sincronizados com a nuvem.':'Conectado. Ainda não há registros na nuvem.',syncDirty);
+ gate('app');
+ return true;
 }
-async function logoutForms(){await sb.auth.signOut();currentUser=null;showLogin(true)}
+async function loginForms(){
+ if(authBusy||!sb)return;
+ const email=document.getElementById('loginEmail').value.trim(),password=document.getElementById('loginPassword').value;
+ if(!email||!password){gate('login','Informe seu e-mail e sua senha.');return}
+ setAuthBusy(true);
+ try{
+  const {data,error}=await sb.auth.signInWithPassword({email,password});
+  if(error)throw error;
+  if(!data?.user)throw new Error('Sessão não encontrada');
+  currentUser=data.user;document.getElementById('loginPassword').value='';
+  gate('loading');await loadCloud();
+ }catch(error){gate('login',authMessage(error))}
+ finally{setAuthBusy(false)}
+}
+async function sendRecovery(){
+ if(authBusy||!sb)return;
+ const email=document.getElementById('loginEmail').value.trim();
+ if(!email||!document.getElementById('loginEmail').checkValidity()){gate('login','Informe seu e-mail no campo acima para recuperar a senha.');return}
+ setAuthBusy(true);
+ try{
+  const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:RECOVERY_URL});
+  if(error)throw error;
+  gate('login','Se este e-mail estiver autorizado, você receberá as instruções. Confira também o spam. Se não receber, verifique a configuração de envio do Supabase.');
+ }catch(error){gate('login',authMessage(error))}
+ finally{setAuthBusy(false)}
+}
+async function finishRecovery(){
+ if(authBusy||!recoveryMode||!sb)return;
+ const password=document.getElementById('newPassword').value;
+ if(password.length<8||password!==document.getElementById('confirmPassword').value){gate('recovery','Use pelo menos 8 caracteres e confirme a mesma senha.');return}
+ setAuthBusy(true);
+ try{
+  const {error}=await sb.auth.updateUser({password});
+  if(error)throw error;
+  recoveryUpdated=true;recoveryMode=false;recoveryRequested=false;
+  document.getElementById('newPassword').value='';document.getElementById('confirmPassword').value='';
+  const signedOut=await sb.auth.signOut({scope:'local'});
+  if(signedOut.error){gate('retry','Senha atualizada. Não foi possível encerrar a sessão. Tente novamente.');return}
+  currentUser=null;recoveryUpdated=false;gate('login','Senha atualizada. Entre com sua nova senha.');
+ }catch(error){gate('recovery',authMessage(error))}
+ finally{setAuthBusy(false)}
+}
+async function logoutForms(){
+ if(authBusy||!sb)return;
+ if(syncInFlight){alert('Aguarde a sincronização antes de sair.');return}
+ if(syncDirty&&!confirm('Há alterações locais sem confirmação da nuvem. Faça um backup antes de sair. Deseja sair mesmo assim?'))return;
+ setAuthBusy(true);clearTimeout(syncTimer);
+ try{
+  const {error}=await sb.auth.signOut({scope:'local'});
+  if(error)throw error;
+  currentUser=null;cloudReady=false;recoveryMode=false;recoveryRequested=false;recoveryUpdated=false;recoveryLinkError=false;
+  document.getElementById('loginPassword').value='';
+  gate('login');
+ }catch(error){if(cloudReady)alert(authMessage(error));else gate('retry',authMessage(error))}
+ finally{setAuthBusy(false)}
+}
+async function returnToLogin(){
+ if(!sb||authBusy)return;
+ if(recoveryMode||recoveryUpdated){await logoutForms();return}
+ currentUser=null;cloudReady=false;clearTimeout(syncTimer);closeModal();
+ document.getElementById('loginPassword').value='';
+ gate('login');
+}
+async function retryAccess(){
+ if(authBusy)return;
+ if(!sb){location.reload();return}
+ if(recoveryUpdated){await logoutForms();return}
+ await initAuth();
+}
 async function initAuth(){
- const {data}=await sb.auth.getSession();
- if(data.session){currentUser=data.session.user;showLogin(false);await loadCloud()}
- else showLogin(true);
- sb.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'){currentUser=null;showLogin(true)}});
+ if(authBusy)return;
+ if(!sb){gate('retry','O serviço de autenticação não carregou. Verifique sua conexão e tente novamente.');return}
+ setAuthBusy(true);
+ try{
+  if(!authSubscribed){
+   sb.auth.onAuthStateChange((event,session)=>{
+    // No asynchronous Supabase calls inside this callback.
+    if(event==='PASSWORD_RECOVERY'){recoveryMode=true;currentUser=session?.user||null;cloudReady=false;gate('recovery')}
+    if(event==='SIGNED_OUT'){currentUser=null;cloudReady=false;clearTimeout(syncTimer);closeModal();gate('login')}
+   });
+   authSubscribed=true;
+  }
+  const {data,error}=await sb.auth.getSession();
+  if(error)throw error;
+  if(recoveryMode&&data?.session){currentUser=data.session.user;gate('recovery');return}
+  if(recoveryLinkError||recoveryRequested){gate('login','O link de recuperação é inválido ou expirou. Solicite um novo.');return}
+  if(data?.session){currentUser=data.session.user;gate('loading');await loadCloud()}
+  else{gate('login')}
+ }catch(error){
+  if(expiredSession(error)){currentUser=null;cloudReady=false;clearTimeout(syncTimer);gate('login',authMessage(error))}
+  else gate('retry',authMessage(error))
+ }
+ finally{setAuthBusy(false)}
 }
 function money(v){return Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}
 function parseOrderNumber(idv){
@@ -693,10 +895,53 @@ function duplicateCostSheet(idv){let x=db.costs.find(x=>x.id===idv);if(!x)return
 function deleteCostSheet(idv){if(!confirm('Excluir este custo cadastrado?'))return;db.costs=db.costs.filter(x=>x.id!==idv);save();renderCostSaved();toast('Custo excluído!')}
 function renderCostSaved(){let e=document.getElementById('costSavedList');if(!e)return;let a=[...(db.costs||[])].sort((a,b)=>(b.updated||'').localeCompare(a.updated||''));e.innerHTML=a.length?'<div class="table-wrap"><table><thead><tr><th>Produto</th><th>Qtd. referência</th><th>Custo do lote</th><th>Custo unitário</th><th>Preço sugerido</th><th>Ações</th></tr></thead><tbody>'+a.map(x=>'<tr><td><b>'+htmlSafe(x.name||'')+'</b></td><td>'+x.qty+'</td><td>'+money(x.total)+'</td><td>'+money(x.unit)+'</td><td>'+money(x.suggested)+'</td><td><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-light" onclick="editCostSheet(\''+x.id+'\')">Editar</button><button class="btn btn-light" onclick="duplicateCostSheet(\''+x.id+'\')">Duplicar</button><button class="btn btn-light" onclick="deleteCostSheet(\''+x.id+'\')">Excluir</button></div></td></tr>').join('')+'</tbody></table></div>':'<div class="empty">Nenhum custo de produto cadastrado ainda.</div>'}
 
-function exportData(){let blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='backup-forms-criacoes.json';a.click();toast('Backup exportado!')}
-function importData(e){let file=e.target.files[0];if(!file)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(x.orders&&x.customers){db=x;save();renderAll();toast('Backup restaurado!')}}catch(err){alert('Arquivo de backup inválido.')}};r.readAsText(file)}
+function downloadBackup(data,filename){
+ const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),a=document.createElement('a'),url=URL.createObjectURL(blob);
+ a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function exportPreviousBackup(){
+ if(!currentUser||!cloudReady)return;
+ const uid=currentUser.id,keys=previousBackups(uid);
+ if(!keys.length)return;
+ // Each retained copy is a normal, restorable JSON backup.
+ document.getElementById('modalTitle').textContent='Cópias locais anteriores';
+ const body=document.getElementById('modalBody');body.textContent='';
+ const info=document.createElement('p');info.textContent='Estas cópias foram preservadas antes de carregar registros diferentes da nuvem. Baixe a versão que deseja guardar. Verifique os registros antes de restaurar.';body.appendChild(info);
+ keys.forEach(key=>{
+  const row=document.createElement('div');row.style.marginTop='8px';
+  const button=document.createElement('button');button.className='btn btn-light';button.textContent='Baixar cópia de '+new Date(Number(key.slice(previousBackupKey(uid).length))).toLocaleString('pt-BR');
+  button.onclick=()=>{if(currentUser?.id!==uid||!cloudReady)return;try{downloadBackup(JSON.parse(localStorage.getItem(key)),'backup-forms-anterior-'+key.slice(previousBackupKey(uid).length)+'.json')}catch{alert('Não foi possível ler a cópia anterior.')}};
+  row.appendChild(button);body.appendChild(row);
+ });
+ document.getElementById('modal').classList.add('open');
+}
+function exportData(){
+ if(!currentUser||!cloudReady)return;
+ const stamp=new Date().toISOString().replace(/[:.]/g,'-');
+ downloadBackup(db,'backup-forms-criacoes-'+stamp+'.json');toast('Backup dos dados deste navegador exportado!');
+}
+function importData(e){
+ const file=e.target.files[0];e.target.value='';if(!file||!currentUser||!cloudReady)return;
+ if(syncInFlight||syncDirty||conflict){alert('Resolva a sincronização pendente e faça um backup antes de restaurar.');return}
+ const uid=currentUser.id;
+ let r=new FileReader();
+ r.onload=()=>{
+  try{
+   if(currentUser?.id!==uid||!cloudReady)return;
+   const x=JSON.parse(r.result);
+   if(!x||typeof x!=='object'||Array.isArray(x)||!Array.isArray(x.orders)||!Array.isArray(x.customers)||COLLECTIONS.some(k=>k in x&&(!Array.isArray(x[k])||x[k].some(item=>!item||typeof item!=='object'||Array.isArray(item))))){alert('Arquivo de backup inválido. Nenhum dado foi alterado.');return}
+   if(!confirm('Restaurar este arquivo substituirá os registros atuais, incluindo pedidos e clientes. Uma cópia dos dados atuais será baixada primeiro. Confirma?'))return;
+   exportData();db=normalizeDb(x);save();renderAll();toast('Backup aplicado localmente; aguarde a sincronização.');
+  }catch(err){alert('Não foi possível ler o arquivo de backup.')}
+ };
+ r.onerror=()=>alert('Não foi possível ler o arquivo de backup.');
+ r.readAsText(file);
+}
 function renderAll(){renderDashboard();renderOrders();renderQuotes();renderCustomers();renderProducts();renderFinance();renderReports();initCosts()}
-document.getElementById('reportMonth').value=currentMonth();document.getElementById('financeMonth').value=currentMonth();renderAll();initAuth();
+document.getElementById('reportMonth').value=currentMonth();document.getElementById('financeMonth').value=currentMonth();
+window.addEventListener('online',()=>{if(currentUser&&cloudReady&&syncDirty&&!conflict)syncCloud();else if(currentUser&&!cloudReady&&!recoveryMode)retryAccess()});
+initAuth();
 </script>
 </body>
 </html>
