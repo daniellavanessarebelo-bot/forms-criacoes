@@ -191,7 +191,7 @@ table{font-size:12px}th,td{padding:11px 8px}
   </form>
   <div id="loginError" role="status" aria-live="polite" style="min-height:20px;color:#a62c50;font-size:13px;margin-top:12px;line-height:1.5"></div>
   <button id="retryAccessBtn" type="button" class="btn btn-primary" style="display:none;width:100%;margin-top:8px" onclick="retryAccess()">Tentar novamente</button>
-  <button id="switchAccountBtn" type="button" class="btn btn-light" style="display:none;width:100%;margin-top:8px" onclick="logoutForms()">Voltar ao login</button>
+  <button id="switchAccountBtn" type="button" class="btn btn-light" style="display:none;width:100%;margin-top:8px" onclick="returnToLogin()">Voltar ao login</button>
  </div>
 </div>
 <div class="app" id="formsApp" style="display:none" inert>
@@ -313,7 +313,7 @@ table{font-size:12px}th,td{padding:11px 8px}
   <div class="grid3" id="reportCards"></div>
   <div class="panel"><div class="panel-head"><h2>Pedidos do período</h2></div><div id="reportOrders"></div></div>
 </section>
-<div class="forms-footer"><span><b>Forms Criações Personalizadas</b></span><span>v1.5 (teste) ♥</span></div>
+<div class="forms-footer"><span><b>Forms Criações Personalizadas</b></span><span>v1.5 ♥</span></div>
 </main>
 </div>
 
@@ -363,11 +363,14 @@ function temporaryError(error){
  const status=Number(error?.status);
  return navigator.onLine===false||error instanceof TypeError||error?.name==='AuthRetryableFetchError'||status>=500||status===0||/failed to fetch|networkerror|network request failed/i.test(error?.message||'');
 }
+function expiredSession(error){
+ return ['session_not_found','session_expired','refresh_token_not_found','refresh_token_already_used'].includes(error?.code)||error?.name==='AuthSessionMissingError';
+}
 function authMessage(error){
  const code=error?.code||'';
  if(navigator.onLine===false)return 'Você está sem internet. Verifique sua conexão e tente novamente.';
  if(code==='invalid_credentials')return 'E-mail ou senha inválidos. Confira os dados ou use a recuperação de senha.';
- if(['session_not_found','session_expired','refresh_token_not_found','refresh_token_already_used'].includes(code)||error?.name==='AuthSessionMissingError')return 'Sua sessão expirou. Volte ao login e entre novamente.';
+ if(expiredSession(error))return 'Sua sessão expirou. Volte ao login e entre novamente.';
  if(code==='email_not_confirmed')return 'Confirme seu e-mail antes de entrar.';
  if(code==='over_email_send_rate_limit'||code==='over_request_rate_limit'||Number(error?.status)===429)return 'Muitas tentativas. Aguarde alguns minutos antes de tentar novamente.';
  if(code==='otp_expired'||code==='flow_state_expired')return 'O link expirou. Solicite uma nova recuperação de senha.';
@@ -382,7 +385,7 @@ function gate(mode,message=''){
  document.getElementById('loginForm').style.display=mode==='login'?'':'none';
  document.getElementById('recoveryForm').style.display=mode==='recovery'?'':'none';
  document.getElementById('retryAccessBtn').style.display=mode==='retry'?'':'none';
- document.getElementById('switchAccountBtn').style.display=(mode==='retry'&&currentUser)||mode==='recovery'?'':'none';
+ document.getElementById('switchAccountBtn').style.display=(mode==='retry'&&sb)||mode==='recovery'?'':'none';
  document.getElementById('loginHint').textContent=({login:'Entre com seu e-mail e senha.',loading:'Verificando a conexão com a nuvem…',retry:'Acesso temporariamente indisponível',recovery:'Defina uma nova senha.'})[mode]||'';
  document.getElementById('loginError').textContent=message;
 }
@@ -437,7 +440,7 @@ async function loadCloud(){
  const knownOwner=localStorage.getItem(KEY+'_owner');
  if(knownOwner&&knownOwner!==uid&&COLLECTIONS.some(k=>readLocal()[k].length)){gate('retry','Há uma cópia local vinculada a outro usuário. Entre com o usuário original para proteger os registros antes de trocar de conta.');return false}
  const local=readLocal();
- if(data&&(!data.dados||typeof data.dados!=='object'||Array.isArray(data.dados)||!data.atualizado_em)){
+ if(data&&(!data.dados||typeof data.dados!=='object'||Array.isArray(data.dados)||!data.atualizado_em||COLLECTIONS.some(k=>data.dados[k]!=null&&!Array.isArray(data.dados[k])))){
   gate('retry','A nuvem retornou dados inesperados. Nenhum dado foi gravado. Verifique o projeto no Supabase.');return false;
  }
  if(data&&!sameData(local,normalizeDb(structuredClone(data.dados)))&&COLLECTIONS.some(k=>local[k].length)){
@@ -446,7 +449,7 @@ async function loadCloud(){
    const copies=previousBackups(uid);
    if(!copies.some(key=>sameData(JSON.parse(localStorage.getItem(key)),local)))localStorage.setItem(previousBackupKey(uid)+Date.now(),JSON.stringify(local));
   }
-  catch{gate('retry','Não foi possível preservar a cópia local. Libere espaço no navegador antes de tentar novamente.');return false}
+  catch{gate('retry','Não foi possível preservar a cópia local. Não apague os dados deste site. Guarde o backup original antes de tentar novamente.');return false}
  }
  if(data){db=normalizeDb(data.dados)}
  else{
@@ -518,6 +521,13 @@ async function logoutForms(){
  }catch(error){if(cloudReady)alert(authMessage(error));else gate('retry',authMessage(error))}
  finally{setAuthBusy(false)}
 }
+async function returnToLogin(){
+ if(!sb||authBusy)return;
+ if(recoveryMode||recoveryUpdated){await logoutForms();return}
+ currentUser=null;cloudReady=false;clearTimeout(syncTimer);closeModal();
+ document.getElementById('loginPassword').value='';
+ gate('login');
+}
 async function retryAccess(){
  if(authBusy)return;
  if(!sb){location.reload();return}
@@ -543,7 +553,10 @@ async function initAuth(){
   if(recoveryLinkError||recoveryRequested){gate('login','O link de recuperação é inválido ou expirou. Solicite um novo.');return}
   if(data?.session){currentUser=data.session.user;gate('loading');await loadCloud()}
   else{gate('login')}
- }catch(error){gate('retry',authMessage(error))}
+ }catch(error){
+  if(expiredSession(error)){currentUser=null;cloudReady=false;clearTimeout(syncTimer);gate('login',authMessage(error))}
+  else gate('retry',authMessage(error))
+ }
  finally{setAuthBusy(false)}
 }
 function money(v){return Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}
