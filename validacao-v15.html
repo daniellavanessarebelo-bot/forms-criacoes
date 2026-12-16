@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forms Criações — Validação de acesso v1.5</title>
+<style>
+:root{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#10264b;background:#fff7f9}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:linear-gradient(135deg,#fff,#fff7f9 60%,#f3fffc);padding:24px;display:flex;align-items:center;justify-content:center}
+main{width:min(630px,100%);background:#fff;border:1px solid #edf0f4;border-radius:22px;box-shadow:0 20px 60px rgba(16,38,75,.09);padding:28px;overflow:hidden}
+header{text-align:center}header img{width:160px;height:106px;object-fit:contain}h1{margin:6px 0 8px;font-size:24px;letter-spacing:-.03em}p{line-height:1.5;color:#53647a;font-size:14px}label{display:block;font-size:13px;font-weight:650;margin:12px 0 6px}
+input[type=email],input[type=password],input[type=text]{display:block;width:100%;border:1px solid #dce2eb;border-radius:10px;font:inherit;padding:11px 12px;background:white;color:#10264b}
+.show{display:flex;align-items:center;gap:8px;font-weight:400}
+button,a.button{border-radius:10px;border:0;display:block;width:100%;padding:12px;font-weight:700;font-size:14px;text-align:center;text-decoration:none;cursor:pointer}
+button.primary{background:#c52668;color:white}button.secondary,a.button{background:#f2f5f9;color:#10264b;margin-top:8px}button:disabled{opacity:.6;cursor:wait}
+.notice{font-size:13px;padding:11px 14px;background:#eef8f5;border:1px solid #d1e8e2;color:#255a4c;border-radius:10px;line-height:1.5;margin:16px 0}
+#status{padding:8px 0;min-height:30px;white-space:pre-line;font-size:14px;line-height:1.5;color:#a62c50}
+#status.good{color:#22674f}#status.pending{color:#52627c}
+.counts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:16px 0}
+.count{padding:12px;border:1px solid #e6eaf0;border-radius:10px}.count span{display:block;font-size:12px;color:#52627c}.count strong{font-size:22px;line-height:1.6}
+#details{margin:10px 0;font-size:13px;color:#52627c;white-space:pre-line}
+[hidden]{display:none!important}button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #c52668;outline-offset:2px}
+@media(max-width:480px){body{padding:12px;align-items:flex-start}main{padding:20px}h1{font-size:21px}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+<main>
+<header><img src="logo.png" alt="Forms Criações Personalizadas"><h1>Validação de acesso v1.5</h1><p>Entre com seu e-mail e senha habituais para testar a conexão.</p></header>
+<div class="notice"><strong>Somente consulta.</strong> Esta página não cadastra, edita, exclui nem sincroniza pedidos, clientes ou outros registros. Sua plataforma principal continua disponível normalmente.</div>
+<form id="login" hidden>
+<label for="email">E-mail</label><input id="email" type="email" autocomplete="username" required>
+<label for="password">Senha</label><input id="password" type="password" autocomplete="current-password" required>
+<label class="show" for="show"><input type="checkbox" id="show">Mostrar senha</label>
+<button class="primary" id="enter" type="submit">Testar acesso</button>
+</form>
+<div id="status" role="status" aria-live="polite" class="pending">Verificando sessão de teste…</div>
+<button id="retry" class="secondary" type="button" hidden>Tentar novamente</button>
+<section id="results" hidden aria-label="Resultado da consulta"><div class="counts" id="counts"></div><div id="details"></div><p>Confira se as quantidades correspondem aos dados do sistema. Atualizar a página também permite testar a permanência da sessão.</p></section>
+<button id="logout" class="secondary" type="button" hidden>Encerrar sessão de teste</button>
+<a class="button" href="./">Voltar à plataforma atual</a>
+</main>
+<script>
+const SUPABASE_URL='https://ylizcojnkdridnlbbagw.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY='sb_publishable_u4-d9gYhMgX5HOpkzuZsPA_xqOYgO4S';
+const $=id=>document.getElementById(id);
+const labels={orders:'Pedidos',quotes:'Orçamentos',customers:'Clientes',products:'Produtos',finance:'Financeiro',costs:'Custos cadastrados',supplies:'Insumos'};
+let client=null,busy=false,currentUser=null;
+function status(message,kind=''){const node=$('status');node.textContent=message;node.className=kind}
+function setBusy(value){busy=value;$('enter').disabled=value;$('retry').disabled=value;$('logout').disabled=value;$('enter').textContent=value?'Verificando…':'Testar acesso'}
+function temporaryError(error){const code=Number(error?.status);return navigator.onLine===false||error instanceof TypeError||error?.name==='AuthRetryableFetchError'||code>=500||code===0||/failed to fetch|networkerror|network request failed/i.test(error?.message||'')}
+function message(error){const code=error?.code||'';if(navigator.onLine===false)return 'Você está sem internet. Confira sua conexão.';if(code==='invalid_credentials')return 'E-mail ou senha inválidos. Confira os dados utilizados na plataforma principal.';if(code==='email_not_confirmed')return 'Seu e-mail ainda precisa ser confirmado.';if(Number(error?.status)===429)return 'Muitas tentativas. Aguarde alguns minutos.';if(temporaryError(error))return 'Não foi possível conectar ao servidor. O Supabase pode estar pausado ou indisponível. Sua senha não foi alterada.';return 'Não foi possível concluir a autenticação. Tente novamente ou consulte o painel do Supabase.'}
+function screen(mode){$('login').hidden=mode!=='login';$('retry').hidden=mode!=='retry';$('results').hidden=mode!=='success';$('logout').hidden=!currentUser;$('counts').replaceChildren();$('details').textContent=''}
+async function readCloud(user){
+ currentUser=user;screen('loading');status('Acesso autenticado. Consultando os registros…','pending');
+ let result;
+ for(let attempt=0;attempt<2;attempt++){
+ try{result=await client.from('forms_dados').select('dados,atualizado_em').eq('user_id',user.id).maybeSingle()}catch(error){result={error}}
+ if(result.error&&typeof result.status==='number'&&result.error.status==null)result.error.status=result.status;
+ if(!result.error||!temporaryError(result.error))break;
+ }
+ if(currentUser?.id!==user.id)return;
+ if(result.error){screen('retry');status(temporaryError(result.error)?message(result.error):'Login confirmado, mas a leitura dos dados da nuvem falhou. Nenhum registro foi alterado.');return}
+ if(!result.data){screen('retry');status('Login confirmado. Não foi encontrada uma linha de dados para esta conta. Confira se os registros estão disponíveis no sistema principal.');return}
+ const {dados,atualizado_em}=result.data;
+ if(!dados||typeof dados!=='object'||Array.isArray(dados)||!atualizado_em||Object.keys(labels).some(k=>dados[k]!=null&&!Array.isArray(dados[k]))){screen('retry');status('Login confirmado, porém os dados não possuem a estrutura ou a revisão esperada. Nenhum registro foi alterado.');return}
+ screen('success');
+ status('Acesso e leitura da nuvem confirmados!','good');
+ for(const k of Object.keys(labels)){const item=document.createElement('div');item.className='count';const label=document.createElement('span'),value=document.createElement('strong');label.textContent=labels[k];value.textContent=Array.isArray(dados[k])?String(dados[k].length):'0';item.append(label,value);$('counts').append(item)}
+ const date=new Date(atualizado_em);$('details').textContent='Última atualização da nuvem: '+(Number.isNaN(date.getTime())?'não informada':date.toLocaleString('pt-BR'))+'\nCampo de controle de versão: encontrado. Teste de gravação: não realizado.';
+}
+async function begin(){
+ if(busy)return;
+ setBusy(true);
+ try{if(!client){if(!window.supabase)throw new TypeError('SDK indisponível');client=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:'forms-v15-validacao-auth'}});client.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT'){currentUser=null;screen('login');status('Sessão de teste encerrada.','pending')}})}
+ const {data,error}=await client.auth.getSession();if(error)throw error;
+ if(data?.session?.user){await readCloud(data.session.user)}else{screen('login');status('Informe os dados habituais da Forms.','pending')}
+ }catch(error){screen('retry');status(message(error))}
+ finally{setBusy(false)}
+}
+$('login').addEventListener('submit',async event=>{event.preventDefault();if(busy||!client)return;setBusy(true);status('Autenticando…','pending');try{const {data,error}=await client.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)throw error;if(!data?.user)throw new Error('Sessão ausente');$('password').value='';await readCloud(data.user)}catch(error){screen('login');status(message(error))}finally{setBusy(false)}});
+$('show').addEventListener('change',()=>{$('password').type=$('show').checked?'text':'password'});
+$('retry').addEventListener('click',()=>{if(!client)location.reload();else begin()});
+$('logout').addEventListener('click',async()=>{if(busy||!client)return;setBusy(true);try{const {error}=await client.auth.signOut({scope:'local'});if(error)throw error;currentUser=null;$('password').value='';screen('login');status('Sessão de teste encerrada.','pending')}catch(error){status(message(error))}finally{setBusy(false)}});
+begin();
+</script>
+</body>
+</html>
